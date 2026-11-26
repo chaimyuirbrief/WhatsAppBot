@@ -804,6 +804,51 @@ so read it before deciding anything. Files come from plugins that expose request
 rows; rows with status sent, resent, partial or queued count, beta rows and rows
 from the links group itself do not.
 
+## Exporting chats
+
+Any chat the bot has archived can be exported as a page you open in a
+browser, as JSON, or as text in the same shape as WhatsApp's own "Export chat".
+The pages look like a chat: day headers, replies that jump to the message they
+answer, reactions, edits next to the original, deleted messages marked (with
+what they said), messages the bot failed to deliver, and joins and leaves.
+
+- **From the panel:** Audits tab, card **Export chats**. Pick a chat, a format
+  and optionally a date range, then press Download. JSON can also give every
+  chat at once.
+- **On the machine:** `node bin/export-chats.js` (or `npm run export --`)
+  writes `data/exports/<time>/` with an `index.html` and one page per chat.
+
+```
+node bin/export-chats.js [-o DIR] [--html] [--json] [--txt] [--per-chat] [--pretty]
+     [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--include JID|NUMBER ...] [--exclude JID|NUMBER ...]
+     [--keep-empty] [--no-avatar] [--headline "Chat: ??"] [--split BYTES] [--tz Zone/Name]
+     [--import-txt FILE ...] [--day-first|--month-first] [--first-is-me]
+```
+
+`--import-txt` adds chats from WhatsApp's own export files, so history from
+before the bot joined can go in the same export. Only 24-hour exports are read;
+a 12-hour one is refused, so set the phone to 24-hour time before exporting.
+Long chats are split into pages of about `--split` bytes (2 MB by default, `0`
+for one page), and `??` in `--headline` becomes the chat's name.
+
+**It makes no WhatsApp calls and no network calls at all.** An exporter that
+works on a phone backup can show profile pictures and attachments because the
+phone already has them. A bot would have to ask WhatsApp for every profile
+picture and download every attachment, hundreds of requests in a burst, which
+is exactly what gets a number restricted. So instead:
+
+- Profile pictures are initials on a colour worked out from the number.
+- Attachments are a label with the file name, type, size and length the
+  message already carried. Nothing is downloaded.
+- Names are the ones the archive recorded and the bot's cached group list,
+  never a lookup.
+- Pages are single files with their styles inline: no fonts, scripts or
+  update checks from the internet, so they open offline.
+
+Phone backups (Android `msgstore.db` and its encrypted `crypt12/14/15`
+copies, iPhone backups) are not read: the bot never has them, and its own
+archive already covers what it has seen.
+
 ---
 
 ## Auto-moderation
@@ -964,7 +1009,8 @@ attributes, the data archive (every kind of record, de-duplication, binary
 trimming, request versions, snapshots only on change, seeding once), its
 sealed backup against a real local git remote (only finished hours, written
 once, restore onto a fresh machine, a wrong or missing passphrase), the
-links-group check's tiers, and a lint pass over the control panel that checks every element
+links-group check's tiers, the chat export (pages, JSON, text, importing
+WhatsApp's own export files, and that it never touches the socket), and a lint pass over the control panel that checks every element
 the frontend drives actually exists.
 No network and no WhatsApp connection needed.
 
@@ -1060,6 +1106,7 @@ src/
     data-archive.js     everything the bot sees, kept by the hour
     data-archive-backup.js  finished hours sealed onto the data-archive branch
     links-audit.js      links-group members who also take files (lists only)
+    chat-export.js      archive -> chat pages, JSON and text; no WhatsApp calls
     announce.js         admin-activity announcements, with mention handling
     admin-commands.js   local privileged ops via data/bot-cmd.json
     alerts.js           error/summary email triggers

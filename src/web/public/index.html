@@ -611,6 +611,33 @@ npm start</pre>
         </div>
         <div id="ar-results" class="list" style="margin-top:10px"></div>
       </div>
+
+      <div class="card" id="card-export">
+        <h2>Export chats</h2>
+        <p class="hint">Download a chat as a page you can open in any browser, as JSON, or as text in the same
+        shape as WhatsApp's own export. It is built from the archive on this machine and sends nothing to
+        WhatsApp: no profile pictures are fetched and no media is downloaded, so attachments show as a label
+        with their name and size. Replies, reactions, edits, deleted messages and joins and leaves are all shown.
+        For every chat at once as pages, run <code>node bin/export-chats.js</code> on the machine.</p>
+        <div class="row gap wrap">
+          <select id="ex-chat" class="flex1"><option value="">Loading chats…</option></select>
+          <select id="ex-format">
+            <option value="html">Web page</option>
+            <option value="json">JSON</option>
+            <option value="txt">Text</option>
+          </select>
+        </div>
+        <div class="row gap wrap" style="margin-top:8px">
+          <label>From <input id="ex-from" type="date"></label>
+          <label>To <input id="ex-to" type="date"></label>
+          <label class="check"><input type="checkbox" id="ex-avatars" checked> Initials beside names</label>
+        </div>
+        <div class="row gap wrap" style="margin-top:10px">
+          <button class="btn small" id="ex-reload">Reload chats</button>
+          <button class="btn small primary" id="ex-go">Download</button>
+        </div>
+        <div id="ex-note" class="muted small" style="margin-top:6px"></div>
+      </div>
     </section>
 
     <section class="panel" id="tab-admins">

@@ -16,6 +16,7 @@ import { verifyPassword } from '../util/crypto.js';
 import { fmtBytes, numberDigits, numberProblem, fmtNumber } from '../util/format.js';
 import { aggregateMembers, memberDetail } from '../core/members.js';
 import { linksAudit, linksGroupsOf } from '../core/links-audit.js';
+import { buildChats, archiveRecords, singleFile, chatJson, FORMATS } from '../core/chat-export.js';
 import { queryAudit, summarize, classify } from '../core/audit.js';
 import {
   collectBackup, packBackup, unpackBackup, inspectBackup, restoreBackup,
@@ -668,6 +669,72 @@ export function createApiRouter({ configStore, bot, queue, pluginManager, stateS
       limit,
     });
     res.json({ results, count: results.length, limit });
+  });
+
+  /* ---------------------------- chat export ------------------------- */
+  // Built from the archive on this machine only. None of these routes touches
+  // the WhatsApp socket: no avatars, no media downloads, no name lookups.
+  // Group names come from the bot's cached group list and the archive.
+
+  const exportOpts = (req) => {
+    const day = (v, end) => {
+      if (!v) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw new Error('dates are YYYY-MM-DD');
+      return Date.parse(`${v}T${end ? '23:59:59.999' : '00:00:00.000'}Z`);
+    };
+    let timeZone = String(req.query.tz ?? '').trim() || configStore.get().lockdown?.timezone || null;
+    try { new Intl.DateTimeFormat('en-GB', { timeZone: timeZone ?? undefined }); } catch { timeZone = null; }
+    // Dates are read in the same zone the pages are shown in.
+    const shift = (t) => {
+      if (t == null || !timeZone) return t;
+      const p = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        .formatToParts(new Date(t)).reduce((o, x) => ({ ...o, [x.type]: x.value }), {});
+      return t - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000);
+    };
+    return {
+      timeZone,
+      from: shift(day(req.query.from, false)),
+      to: shift(day(req.query.to, true)),
+      avatars: req.query.avatars !== '0',
+    };
+  };
+  const exportChats = (o, extra = {}) => {
+    const names = Object.fromEntries((bot.groups?.() ?? []).map((g) => [g.jid, g.subject]));
+    return buildChats(archiveRecords(bot.archive), { names, from: o.from, to: o.to, ...extra });
+  };
+
+  /** Every chat the archive holds, for the export picker. */
+  router.get('/export/chats', guard, (req, res) => {
+    if (!bot.archive) return res.status(503).json({ error: 'the data archive is not running' });
+    try {
+      const chats = exportChats(exportOpts(req));
+      res.json({ chats: chats.map(({ messages, ...c }) => c), formats: FORMATS });
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+
+  /** One chat (or, for JSON, every chat) as a download. */
+  router.get('/export/chat', guard, (req, res) => {
+    if (!bot.archive) return res.status(503).json({ error: 'the data archive is not running' });
+    try {
+      const o = exportOpts(req);
+      const format = String(req.query.format ?? 'html');
+      if (!FORMATS.includes(format)) return res.status(400).json({ error: `format must be one of ${FORMATS.join(', ')}` });
+      const jid = String(req.query.chat ?? '').trim();
+      let file;
+      if (!jid) {
+        if (format !== 'json') return res.status(400).json({ error: 'pick a chat, or use JSON for all of them' });
+        const chats = exportChats(o);
+        file = { name: 'chats.json', type: 'application/json', body: JSON.stringify({ generatedAt: Date.now(), chats: chats.map(chatJson) }, null, 2) };
+      } else {
+        const [chat] = exportChats(o, { include: [jid], keepEmpty: true });
+        if (!chat) return res.status(404).json({ error: 'no such chat in the archive' });
+        file = singleFile(chat, format, { timeZone: o.timeZone, avatars: o.avatars });
+      }
+      audit(req, 'exported chats', `${jid || 'all chats'} as ${format}`);
+      res.set('Content-Type', file.type);
+      res.set('Content-Disposition', `attachment; filename="${file.name.replace(/[^\w.-]/g, '_')}"`);
+      res.send(file.body);
+    } catch (err) { res.status(400).json({ error: err.message }); }
   });
 
   /* ------------------------ cross-group members ------------------- */

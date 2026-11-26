@@ -298,6 +298,7 @@ async function enterApp() {
   loadBanned();
   loadMembersRoster();
   loadArchiveStatus();
+  loadExportChats();
   setTimeout(initPortalNav, 120);
   await Promise.all([loadGroups(), loadDiagnostics(), loadQueue(), loadLogs(), loadLogFiles(), loadGroupActivity()]);
   connectEvents();
@@ -2597,6 +2598,45 @@ $('ar-search').addEventListener('click', async () => {
   } catch (err) {
     $('ar-results').innerHTML = `<div class="verdict bad">${esc(err.message)}</div>`;
   }
+});
+
+/* --------------------------- chat export --------------------------- */
+function exportQuery() {
+  const qs = new URLSearchParams();
+  try { qs.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch { /* the server's zone then */ }
+  if ($('ex-from').value) qs.set('from', $('ex-from').value);
+  if ($('ex-to').value) qs.set('to', $('ex-to').value);
+  if (!$('ex-avatars').checked) qs.set('avatars', '0');
+  return qs;
+}
+
+async function loadExportChats() {
+  try {
+    const r = await api('GET', `/export/chats?${exportQuery()}`);
+    $('ex-chat').innerHTML = '<option value="">All chats (JSON only)</option>' + r.chats.map((c) =>
+      `<option value="${esc(c.jid)}">${esc(c.title)}${c.isGroup ? '' : ' (direct)'} · ${c.count} message${c.count === 1 ? '' : 's'}</option>`).join('');
+    $('ex-note').textContent = r.chats.length ? `${r.chats.length} chat${r.chats.length === 1 ? '' : 's'} in the archive` : 'Nothing archived yet.';
+  } catch (err) {
+    $('ex-chat').innerHTML = '<option value="">No chats</option>';
+    $('ex-note').textContent = err.message;
+  }
+}
+
+$('ex-reload').addEventListener('click', loadExportChats);
+$('ex-go').addEventListener('click', () => {
+  const qs = exportQuery();
+  const chat = $('ex-chat').value;
+  const format = $('ex-format').value;
+  if (!chat && format !== 'json') return toast('Pick a chat, or choose JSON to get every chat at once.', true);
+  if (chat) qs.set('chat', chat);
+  qs.set('format', format);
+  const a = document.createElement('a');
+  a.href = `/api/export/chat?${qs}`;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  $('ex-note').textContent = 'Download started.';
 });
 
 /** The links-group check for one member, when they appear in it. */

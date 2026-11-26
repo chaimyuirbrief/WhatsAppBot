@@ -366,7 +366,7 @@ export class DataArchive {
    */
   search({ pick = (r) => r, keep = () => true, limit = 200, since = null, oldestFirst = false } = {}) {
     const out = [];
-    const max = Math.max(1, Math.min(Number(limit) || 200, 100_000));
+    const max = Math.max(1, Math.min(Number(limit) || 200, 100_000_000));
     let files = this.files();
     if (since) files = files.filter((f) => hourEnd(f.day, f.hour) > since);
     if (!oldestFirst) files.reverse();
