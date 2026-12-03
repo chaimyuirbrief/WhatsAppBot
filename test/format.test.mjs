@@ -46,8 +46,8 @@ console.log('=== a number without a country code is refused, not guessed at ==='
   const country = F.numberProblem('07700900123');
   ok(typeof country === 'string' && /country code/i.test(country),
      `a national-format number is refused and says why — "${country}"`);
-  // THE POINT: it must not silently become +7700900123, which is a real
-  // number in Russia.
+  // THE POINT: it must not silently become +7700900123, which would be
+  // somebody else's number in another country.
   ok(F.numberProblem('07700900123') !== null, 'rather than being turned into somebody else');
 
   ok(F.numberProblem('5550123') === null, 'a short international number is still allowed');
